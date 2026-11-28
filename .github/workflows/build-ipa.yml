@@ -1,0 +1,56 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build app (no code signing)
+        run: |
+          xcodebuild \
+            -project BloquesNeon.xcodeproj \
+            -scheme BloquesNeon \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$PWD/build/DD" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Verify app bundle
+        run: |
+          APP="build/DD/Build/Products/Release-iphoneos/BloquesNeon.app"
+          test -d "$APP"
+          ls -la "$APP"
+          file "$APP/BloquesNeon"
+          test -f "$APP/game/index.html"
+          if [ -d "$APP/_CodeSignature" ]; then echo "ERROR: app esta firmada"; exit 1; fi
+          echo "App sin firma: correcto"
+
+      - name: Package unsigned IPA
+        run: |
+          APP="build/DD/Build/Products/Release-iphoneos/BloquesNeon.app"
+          rm -rf Payload BloquesNeon-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry BloquesNeon-unsigned.ipa Payload
+          ls -lh BloquesNeon-unsigned.ipa
+          shasum -a 256 BloquesNeon-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BloquesNeon-unsigned-ipa
+          path: BloquesNeon-unsigned.ipa
+          if-no-files-found: error
