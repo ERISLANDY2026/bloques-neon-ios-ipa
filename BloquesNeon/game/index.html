@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Bloques Neón</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%; overflow: hidden; background: #05070f; color: #fff;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  #bgFlag { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  #wrap {
+    position: relative; z-index: 1;
+    height: 100%; display: flex; flex-direction: column; align-items: center;
+    padding: calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));
+    background: transparent;
+  }
+  #topbar { width: 100%; max-width: 420px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  #topbar h1 {
+    font-size: 20px; letter-spacing: 3px; color: #ffe14d;
+    font-family: "Courier New", Courier, monospace; font-weight: 900;
+    text-shadow: 0 0 8px #ff9d00, 0 0 20px #ff5d00, 0 0 34px rgba(255,90,0,.7);
+  }
+  /* Scanlines CRT efecto arcade */
+  #scanlines {
+    position: fixed; inset: 0; z-index: 30; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.22) 0px, rgba(0,0,0,0.22) 1px, transparent 1px, transparent 3px);
+  }
+  #wrap::after {
+    content: ""; position: fixed; inset: 0; z-index: 31; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.45) 100%);
+  }
+  .tbtn {
+    width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(140,170,255,.3);
+    background: rgba(255,255,255,.08); color: #fff; font-size: 20px; cursor: pointer;
+  }
+  .tbtn:active { background: rgba(255,255,255,.2); }
+  #main { display: flex; gap: 10px; align-items: flex-start; }
+  #board { border-radius: 8px; border: 2px solid rgba(120,160,255,.35); background: rgba(8,12,28,.85); box-shadow: 0 0 24px rgba(60,120,255,.25); }
+  #side { display: flex; flex-direction: column; gap: 10px; }
+  .panel {
+    background: rgba(255,255,255,.06); border: 1px solid rgba(140,170,255,.22);
+    border-radius: 10px; padding: 8px 10px; min-width: 92px; text-align: center;
+  }
+  .panel .lbl { font-size: 10px; letter-spacing: 2px; color: #8b96c4; margin-bottom: 2px; }
+  .panel .val { font-size: 18px; font-weight: 700; color: #ffe14d; font-family: "Courier New", Courier, monospace; text-shadow: 0 0 8px rgba(255,200,0,.6); }
+  #next { display: block; margin: 2px auto 0; }
+  #controls {
+    width: 100%; max-width: 420px; margin-top: 10px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .cgroup { display: flex; gap: 8px; }
+  .cbtn {
+    width: 62px; height: 64px; border-radius: 14px; border: 1px solid rgba(140,170,255,.3);
+    background: rgba(255,255,255,.09); color: #fff; font-size: 26px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .cbtn:active { background: rgba(120,170,255,.35); transform: scale(.95); }
+  .cbtn.csmall { width: 52px; height: 56px; font-size: 22px; }
+  /* Botón de giro: transparente pero visible, a la derecha */
+  #btnRot {
+    width: 88px; height: 88px; border-radius: 50%; flex-shrink: 0;
+    background: rgba(255,255,255,0.04);
+    border: 2px solid rgba(255,225,77,0.75);
+    box-shadow: 0 0 18px rgba(255,200,0,0.35), inset 0 0 14px rgba(255,255,255,0.05);
+    color: #ffe14d; font-size: 36px;
+  }
+  #btnRot:active { background: rgba(255,225,77,0.18); transform: scale(.94); }
+  /* Modo horizontal: compactar para que quepa tablero + controles */
+  @media (orientation: landscape) {
+    #wrap { padding: 4px 8px; }
+    #topbar { margin-bottom: 2px; }
+    #topbar h1 { font-size: 15px; letter-spacing: 2px; }
+    .tbtn { width: 34px; height: 34px; font-size: 16px; border-radius: 9px; }
+    #main { gap: 8px; }
+    #controls { margin-top: 4px; }
+    .cbtn { width: 46px; height: 48px; font-size: 20px; border-radius: 10px; }
+    .cbtn.csmall { width: 40px; height: 44px; font-size: 18px; }
+    #btnRot { width: 62px; height: 62px; font-size: 26px; }
+    #overlay { gap: 8px; overflow-y: auto; justify-content: flex-start; padding: 10px 0; }
+    #overlay h2 { font-size: 24px; }
+    .mscreen { gap: 8px; }
+    .mbtn { min-width: 210px; padding: 9px 18px; font-size: 15px; }
+  }
+  #overlay {
+    position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: rgba(3,5,14,.82); backdrop-filter: blur(4px);
+  }
+  #overlay.hidden { display: none; }
+  #overlay h2 { font-size: 34px; letter-spacing: 3px; color: #ff5d6c; text-shadow: 0 0 18px rgba(255,60,80,.5); }
+  #overlay p { color: #aeb8e4; font-size: 15px; }
+  .mscreen { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .mscreen.hidden { display: none; }
+  #overlay .neon-title {
+    font-size: 46px; letter-spacing: 8px; color: #ffe14d;
+    font-family: "Courier New", Courier, monospace; font-weight: 900;
+    text-shadow: 0 0 8px #ff9d00, 0 0 26px #ff5d00;
+  }
+  #overlay .neon-title.small { font-size: 28px; letter-spacing: 4px; }
+  .insert { color: #8b96c4 !important; letter-spacing: 3px; font-size: 13px; animation: blink 1.2s infinite; }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.25; } }
+  .mbtn {
+    min-width: 240px; border-radius: 14px; padding: 14px 20px; font-size: 18px; font-weight: 800; letter-spacing: 2px;
+    font-family: "Courier New", Courier, monospace; cursor: pointer; color: #061020;
+    background: linear-gradient(180deg, #ffe14d, #ffb300); border: none;
+    box-shadow: 0 0 18px rgba(255,190,0,.45);
+  }
+  .mbtn:active { transform: scale(.95); }
+  .mbtn.ghost { background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(140,170,255,.35); box-shadow: none; }
+  .howto {
+    background: rgba(255,255,255,.06); border: 1px solid rgba(140,170,255,.25); border-radius: 12px;
+    padding: 16px 20px; display: flex; flex-direction: column; gap: 8px; max-width: 330px;
+  }
+  .howto p { color: #dfe6ff; font-size: 15px; }
+  .scores { display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
+  .srow {
+    display: flex; justify-content: space-between; padding: 10px 16px; border-radius: 10px;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(140,170,255,.25);
+    font-family: "Courier New", Courier, monospace; font-weight: 700; color: #ffe14d;
+  }
+  .srow:first-child { border-color: rgba(255,225,77,.7); box-shadow: 0 0 12px rgba(255,200,0,.3); }
+  .noscore { color: #8b96c4; text-align: center; line-height: 1.6; }
+</style>
+</head>
+<body>
+<canvas id="bgFlag"></canvas>
+<div id="wrap">
+  <div id="topbar">
+    <h1>BLOQUES NEÓN</h1>
+    <div>
+      <button class="tbtn" id="soundBtn" aria-label="Sonido">&#128266;</button>
+      <button class="tbtn" id="restartBtn" aria-label="Reiniciar">&#8634;</button>
+      <button class="tbtn" id="turboBtn" aria-label="Turbo">&#9889;</button>
+      <button class="tbtn" id="pauseBtn" aria-label="Pausa">&#10074;&#10074;</button>
+    </div>
+  </div>
+  <div id="main">
+    <canvas id="board" width="300" height="600"></canvas>
+    <div id="side">
+      <div class="panel"><div class="lbl">PUNTOS</div><div class="val" id="score">0</div></div>
+      <div class="panel"><div class="lbl">NIVEL</div><div class="val" id="level">1</div></div>
+      <div class="panel"><div class="lbl">LÍNEAS</div><div class="val" id="lines">0</div></div>
+      <div class="panel"><div class="lbl">SIGUIENTE</div><canvas id="next" width="80" height="80"></canvas></div>
+      <div class="panel"><div class="lbl">HI-SCORE</div><div class="val" id="hiscore">0</div></div>
+    </div>
+  </div>
+  <div id="controls">
+    <div class="cgroup">
+      <button class="cbtn" id="btnLeft" aria-label="Izquierda">&#9664;</button>
+      <button class="cbtn" id="btnRight" aria-label="Derecha">&#9654;</button>
+    </div>
+    <div class="cgroup">
+      <button class="cbtn csmall" id="btnDown" aria-label="Bajar">&#9660;</button>
+      <button class="cbtn csmall" id="btnDrop" aria-label="Caída directa">&#10515;</button>
+    </div>
+    <button class="cbtn" id="btnRot" aria-label="Girar">&#10227;</button>
+  </div>
+</div>
+<div id="scanlines"></div>
+<div id="overlay">
+  <div class="mscreen" id="menuMain">
+    <h2 class="neon-title small">BLOQUES NEÓN</h2>
+    <p class="insert">INSERT COIN</p>
+    <button class="mbtn" id="playBtn">JUGAR</button>
+    <button class="mbtn hidden" id="continueBtn">CONTINUAR</button>
+    <button class="mbtn ghost hidden" id="saveBtn">GUARDAR PARTIDA</button>
+    <button class="mbtn ghost hidden" id="loadBtn">CARGAR PARTIDA</button>
+    <button class="mbtn ghost" id="howBtn">CÓMO JUGAR</button>
+    <button class="mbtn ghost" id="scoresBtn">RÉCORDS</button>
+  </div>
+  <div class="mscreen hidden" id="menuHow">
+    <h2 class="neon-title small">CÓMO JUGAR</h2>
+    <div class="howto">
+      <p>&#9664; &#9654; Mueve la pieza</p>
+      <p>&#10227; Gira la pieza</p>
+      <p>&#9660; Baja suave &nbsp;·&nbsp; &#10515; Caída directa</p>
+      <p>100 puntos por cada fila</p>
+      <p>Rachas seguidas: COMBO x2, x3...</p>
+      <p>Nivel nuevo cada 2500 puntos</p>
+      <p>El nivel 1 es novato: lento y fácil</p>
+    </div>
+    <button class="mbtn" id="howBack">VOLVER</button>
+  </div>
+  <div class="mscreen hidden" id="menuScores">
+    <h2 class="neon-title small">RÉCORDS</h2>
+    <div id="scoresList" class="scores"></div>
+    <button class="mbtn" id="scoresBack">VOLVER</button>
+  </div>
+  <div class="mscreen hidden" id="menuOver">
+    <h2 id="ovTitle">FIN DEL JUEGO</h2>
+    <p id="ovScore"></p>
+    <button class="mbtn" id="againBtn">JUGAR DE NUEVO</button>
+    <button class="mbtn ghost" id="overMenuBtn">MENÚ</button>
+  </div>
+</div>
+<script>
+(function() {
+  "use strict";
+  var COLS = 10, ROWS = 20, BW = 30;
+  var COLORS = [null, "#00e5ff", "#ffd500", "#c651ff", "#00e676", "#ff3d5a", "#ff8a00", "#3d7bff"];
+  var SHAPES = {
+    I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+    O: [[2,2],[2,2]],
+    T: [[0,3,0],[3,3,3],[0,0,0]],
+    S: [[0,4,4],[4,4,0],[0,0,0]],
+    Z: [[5,5,0],[0,5,5],[0,0,0]],
+    J: [[6,0,0],[6,6,6],[0,0,0]],
+    L: [[0,0,7],[7,7,7],[0,0,0]]
+  };
+  var KEYS = ["I","O","T","S","Z","J","L"];
+
+  var boardCv = document.getElementById("board"),
+      boardCtx = boardCv.getContext("2d"),
+      nextCv = document.getElementById("next"),
+      nextCtx = nextCv.getContext("2d");
+  var scoreEl = document.getElementById("score"),
+      levelEl = document.getElementById("level"),
+      linesEl = document.getElementById("lines"),
+      hiscoreEl = document.getElementById("hiscore"),
+      overlay = document.getElementById("overlay"),
+      ovScore = document.getElementById("ovScore"),
+      ovTitle = document.getElementById("ovTitle");
+
+  // Ajustar tamaño del canvas al ancho Y alto disponibles manteniendo proporción
+  function fitCanvas() {
+    var landscape = window.innerWidth > window.innerHeight;
+    var availW = window.innerWidth - (landscape ? 120 : 130);
+    var reserveH = landscape ? 175 : 250; // topbar + controles + espacios
+    var w = Math.min(availW, 300, (window.innerHeight - reserveH) / 2);
+    w = Math.max(120, w);
+    boardCv.style.width = w + "px";
+    boardCv.style.height = (w * 2) + "px";
+  }
+  window.addEventListener("resize", fitCanvas);
+  fitCanvas();
+
+  /* ---------- Bandera de Cuba vertical hondeando con efectos eléctricos ---------- */
+  var bgCv = document.getElementById("bgFlag"), bgCtx = bgCv.getContext("2d");
+  var flagOff = document.createElement("canvas"), flagCtx = flagOff.getContext("2d");
+  var FW = 300, FH = 500;
+  flagOff.width = FW; flagOff.height = FH;
+  (function drawCubanFlag() {
+    var stripeH = FH / 5, blue = "#002a8f", white = "#ffffff", red = "#cf142b", i;
+    for (i = 0; i < 5; i++) {
+      flagCtx.fillStyle = (i % 2 === 0) ? blue : white;
+      flagCtx.fillRect(0, Math.floor(i * stripeH), FW, Math.ceil(stripeH) + 1);
+    }
+    flagCtx.fillStyle = red;
+    flagCtx.beginPath();
+    flagCtx.moveTo(0, 0); flagCtx.lineTo(FW * 0.55, FH / 2); flagCtx.lineTo(0, FH);
+    flagCtx.closePath(); flagCtx.fill();
+    var cx = FW * 0.17, cy = FH / 2, r = FH * 0.085;
+    flagCtx.fillStyle = white;
+    flagCtx.beginPath();
+    for (var k = 0; k < 10; k++) {
+      var rr = (k % 2 === 0) ? r : r * 0.42;
+      var a = -Math.PI / 2 + k * Math.PI / 5;
+      var px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
+      if (k === 0) flagCtx.moveTo(px, py); else flagCtx.lineTo(px, py);
+    }
+    flagCtx.closePath(); flagCtx.fill();
+  })();
+  function sizeBg() { bgCv.width = window.innerWidth; bgCv.height = window.innerHeight; }
+  window.addEventListener("resize", sizeBg); sizeBg();
+  var bolts = [], sparks = [], waveT = 0, lastBgT = 0;
+  function spawnBolt() {
+    var x = Math.random() * bgCv.width, y = -20, pts = [[x, y]];
+    while (y < bgCv.height * 0.75) {
+      y += 30 + Math.random() * 50;
+      x += (Math.random() - 0.5) * 90;
+      pts.push([x, y]);
+    }
+    bolts.push({ pts: pts, life: 1 });
+  }
+  function spawnSpark() {
+    sparks.push({
+      x: Math.random() * bgCv.width, y: bgCv.height + 10,
+      vx: (Math.random() - 0.5) * 30, vy: -(40 + Math.random() * 90),
+      life: 1, r: 1 + Math.random() * 2.5,
+      col: Math.random() < 0.5 ? "255,210,80" : "120,200,255"
+    });
+  }
+  function drawBg(t) {
+    requestAnimationFrame(drawBg);
+    var dt = Math.min(0.05, (t - lastBgT) / 1000 || 0.016);
+    lastBgT = t;
+    waveT += dt;
+    var W = bgCv.width, H = bgCv.height, y, i, p;
+    var scale = Math.max(W / FW, H / FH), dw = FW * scale, dh = FH * scale;
+    var ox = (W - dw) / 2, oy = (H - dh) / 2, slice = 6;
+    for (y = 0; y < H; y += slice) {
+      var yy = (y - oy) / scale;
+      var sway = Math.sin(yy * 0.018 + waveT * 2.2) * 14 + Math.sin(yy * 0.05 - waveT * 3.1) * 6;
+      var amp = 0.4 + 0.6 * (y / H);
+      var sy = Math.max(0, Math.min(FH - slice / scale, yy));
+      bgCtx.drawImage(flagOff, 0, sy, FW, slice / scale, ox + sway * amp, y, dw, slice + 1);
+    }
+    bgCtx.fillStyle = "rgba(4,6,16,0.72)";
+    bgCtx.fillRect(0, 0, W, H);
+    // rayos eléctricos
+    if (Math.random() < 0.014) spawnBolt();
+    for (i = bolts.length - 1; i >= 0; i--) {
+      var b = bolts[i];
+      b.life -= dt * 3;
+      if (b.life <= 0) { bolts.splice(i, 1); continue; }
+      bgCtx.save();
+      bgCtx.globalAlpha = Math.max(0, b.life);
+      bgCtx.strokeStyle = "#cfeaff"; bgCtx.lineWidth = 2.5;
+      bgCtx.shadowColor = "#4db8ff"; bgCtx.shadowBlur = 18;
+      bgCtx.beginPath();
+      bgCtx.moveTo(b.pts[0][0], b.pts[0][1]);
+      for (p = 1; p < b.pts.length; p++) bgCtx.lineTo(b.pts[p][0], b.pts[p][1]);
+      bgCtx.stroke();
+      bgCtx.restore();
+    }
+    // chispas eléctricas flotantes
+    if (Math.random() < 0.3 && sparks.length < 70) spawnSpark();
+    bgCtx.save();
+    bgCtx.globalCompositeOperation = "lighter";
+    for (i = sparks.length - 1; i >= 0; i--) {
+      var s = sparks[i];
+      s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt * 0.45;
+      if (s.life <= 0 || s.y < -20) { sparks.splice(i, 1); continue; }
+      bgCtx.globalAlpha = Math.max(0, s.life);
+      bgCtx.fillStyle = "rgba(" + s.col + ",0.9)";
+      bgCtx.shadowColor = "rgba(" + s.col + ",1)";
+      bgCtx.shadowBlur = 10;
+      bgCtx.beginPath();
+      bgCtx.arc(s.x, s.y, s.r, 0, 6.2832);
+      bgCtx.fill();
+    }
+    bgCtx.restore();
+    bgCtx.globalAlpha = 1;
+  }
+  requestAnimationFrame(function(t) { lastBgT = t; requestAnimationFrame(drawBg); });
+
+  var board, bag, cur, next, score, level, lines, hiscore, dropTimer, lastTick, paused, over, softDrop, turbo;
+
+  try { hiscore = parseInt(localStorage.getItem("tetris_hiscore") || "0", 10) || 0; }
+  catch (e) { hiscore = 0; }
+  hiscoreEl.textContent = hiscore;
+
+  function newBoard() {
+    board = [];
+    for (var y = 0; y < ROWS; y++) { board.push(new Array(COLS).fill(0)); }
+  }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = a[i];
+      a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function refillBag() { bag = shuffle(KEYS.slice()); }
+  function takePiece() {
+    if (!bag || !bag.length) refillBag();
+    var k = bag.pop();
+    return { m: SHAPES[k].map(function(r){ return r.slice(); }), x: 3, y: k === "I" ? -1 : 0 };
+  }
+  function collide(m, px, py) {
+    for (var y = 0; y < m.length; y++)
+      for (var x = 0; x < m[y].length; x++)
+        if (m[y][x]) {
+          var bx = px + x, by = py + y;
+          if (bx < 0 || bx >= COLS || by >= ROWS) return true;
+          if (by >= 0 && board[by][bx]) return true;
+        }
+    return false;
+  }
+  function rotate(m) {
+    var n = m.length, r = [];
+    for (var y = 0; y < n; y++) { r.push([]); for (var x = 0; x < n; x++) r[y].push(0); }
+    for (y = 0; y < n; y++) for (x = 0; x < n; x++) r[x][n - 1 - y] = m[y][x];
+    return r;
+  }
+  function tryRotate() {
+    var r = rotate(cur.m);
+    var kicks = [0, -1, 1, -2, 2];
+    for (var i = 0; i < kicks.length; i++) {
+      if (!collide(r, cur.x + kicks[i], cur.y)) {
+        cur.m = r; cur.x += kicks[i]; sfxRotate(); draw(); return;
+      }
+    }
+  }
+  function merge() {
+    var m = cur.m;
+    for (var y = 0; y < m.length; y++)
+      for (var x = 0; x < m[y].length; x++)
+        if (m[y][x] && cur.y + y >= 0) board[cur.y + y][cur.x + x] = m[y][x];
+  }
+  var combo = 0, parts = [], floatTexts = [];
+  function spawnClearParticles(cleared) {
+    for (var i = 0; i < cleared.length; i++) {
+      var row = cleared[i];
+      for (var x = 0; x < COLS; x++) {
+        var ci = row.colors[x] || 1;
+        for (var k = 0; k < 2; k++) {
+          parts.push({
+            x: (x + Math.random()) * BW, y: (row.y + Math.random()) * BW,
+            vx: (Math.random() - 0.5) * 260, vy: -(60 + Math.random() * 220),
+            life: 1, decay: 0.9 + Math.random() * 0.9,
+            r: 2 + Math.random() * 3.5, c: COLORS[ci]
+          });
+        }
+      }
+    }
+    if (parts.length > 400) parts.splice(0, parts.length - 400);
+  }
+  function addFloatText(txt, color) {
+    floatTexts.push({ txt: txt, life: 1.2, color: color || "#ffe14d" });
+  }
+  function updateParts(dt) {
+    var i;
+    for (i = parts.length - 1; i >= 0; i--) {
+      var p = parts[i];
+      p.vy += 900 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.life -= p.decay * dt;
+      if (p.life <= 0) parts.splice(i, 1);
+    }
+    for (i = floatTexts.length - 1; i >= 0; i--) {
+      floatTexts[i].life -= dt * 0.9;
+      if (floatTexts[i].life <= 0) floatTexts.splice(i, 1);
+    }
+  }
+  function clearLines() {
+    var n = 0, cleared = [];
+    for (var y = ROWS - 1; y >= 0; y--) {
+      var full = true;
+      for (var x = 0; x < COLS; x++) if (!board[y][x]) { full = false; break; }
+      if (full) {
+        var cols = [];
+        for (var x2 = 0; x2 < COLS; x2++) cols.push(board[y][x2]);
+        cleared.push({ y: y, colors: cols });
+        board.splice(y, 1); board.unshift(new Array(COLS).fill(0)); n++; y++;
+      }
+    }
+    if (n) {
+      combo++;
+      score += n * 100 * combo; // 100 pts por fila x multiplicador de combo
+      lines += n;
+      spawnClearParticles(cleared);
+      if (combo > 1) addFloatText("COMBO x" + combo + "  +" + (n * 100 * combo));
+      else if (n >= 4) addFloatText("¡4 LÍNEAS!  +" + (n * 100 * combo));
+      var nl = Math.floor(score / 2500); // nivel cada 2500 puntos
+      if (nl > level) { level = nl; jingleLevel(); }
+      jingleClear(n);
+    } else {
+      combo = 0; // se corta la racha si una pieza cae sin limpiar
+    }
+    return n;
+  }
+  function spawn() {
+    cur = next || takePiece();
+    next = takePiece();
+    cur.x = 3; cur.y = cur.m.length === 4 ? -1 : 0;
+    if (collide(cur.m, cur.x, cur.y)) gameOver();
+    drawNext();
+  }
+  // Nivel 1 = novato (lento); la velocidad aumenta progresiva en cada nivel
+  function gravity() { return Math.max(40, (turbo ? 450 : 900) - level * 80); }
+
+  function step() {
+    if (paused || over) return;
+    if (!collide(cur.m, cur.x, cur.y + 1)) { cur.y++; }
+    else {
+      // Al tocar el suelo la pieza se fija de inmediato y sale la próxima
+      merge(); sfxLand(); clearLines(); updateHud(); spawn();
+    }
+    draw();
+  }
+  function hardDrop() {
+    if (paused || over || !cur) return;
+    while (!collide(cur.m, cur.x, cur.y + 1)) cur.y++;
+    merge(); sfxLand(); clearLines(); updateHud(); spawn(); draw();
+  }
+
+  function drawCell(ctx, x, y, s, c) {
+    // Bloque 3D neón estilo arcade 80s (cada tipo de pieza conserva su color)
+    var p = Math.max(1, s * 0.04);
+    ctx.save();
+    ctx.shadowColor = c;
+    ctx.shadowBlur = Math.max(4, s * 0.35);
+    ctx.fillStyle = c;
+    ctx.fillRect(x * s + p, y * s + p, s - 2 * p, s - 2 * p);
+    ctx.restore();
+    var b = Math.max(2, s * 0.18); // grosor del bisel 3D
+    ctx.fillStyle = "rgba(255,255,255,0.55)";           // luz arriba/izquierda
+    ctx.fillRect(x * s + p, y * s + p, s - 2 * p, b);
+    ctx.fillRect(x * s + p, y * s + p, b, s - 2 * p);
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.fillRect(x * s + p + b, y * s + p + b, s - 2 * p - 2 * b, b);
+    ctx.fillStyle = "rgba(0,0,0,0.42)";                 // sombra abajo/derecha
+    ctx.fillRect(x * s + p, (y + 1) * s - p - b, s - 2 * p, b);
+    ctx.fillRect((x + 1) * s - p - b, y * s + p, b, s - 2 * p);
+  }
+  function draw() {
+    boardCtx.clearRect(0, 0, boardCv.width, boardCv.height);
+    boardCtx.fillStyle = "rgba(8,12,28,0.85)";
+    boardCtx.fillRect(0, 0, boardCv.width, boardCv.height);
+    boardCtx.strokeStyle = "rgba(120,160,255,0.08)";
+    for (var gx = 1; gx < COLS; gx++) {
+      boardCtx.beginPath(); boardCtx.moveTo(gx * BW, 0); boardCtx.lineTo(gx * BW, ROWS * BW); boardCtx.stroke();
+    }
+    var y, x;
+    for (y = 0; y < ROWS; y++)
+      for (x = 0; x < COLS; x++)
+        if (board[y][x]) drawCell(boardCtx, x, y, BW, COLORS[board[y][x]]);
+    // pieza actual (sin fantasma: juego clásico)
+    if (cur) {
+      var m = cur.m;
+      for (y = 0; y < m.length; y++)
+        for (x = 0; x < m[y].length; x++)
+          if (m[y][x] && cur.y + y >= 0) drawCell(boardCtx, cur.x + x, cur.y + y, BW, COLORS[m[y][x]]);
+    }
+    // partículas de líneas eliminadas
+    var pi, p;
+    if (parts.length) {
+      boardCtx.save();
+      for (pi = 0; pi < parts.length; pi++) {
+        p = parts[pi];
+        boardCtx.globalAlpha = Math.max(0, p.life);
+        boardCtx.fillStyle = p.c;
+        boardCtx.shadowColor = p.c; boardCtx.shadowBlur = 8;
+        boardCtx.fillRect(p.x - p.r / 2, p.y - p.r / 2, p.r, p.r);
+      }
+      boardCtx.restore();
+    }
+    // textos flotantes (combos)
+    if (floatTexts.length) {
+      boardCtx.save();
+      boardCtx.font = "bold 26px 'Courier New', monospace";
+      boardCtx.textAlign = "center";
+      for (pi = 0; pi < floatTexts.length; pi++) {
+        var ft = floatTexts[pi];
+        boardCtx.globalAlpha = Math.max(0, Math.min(1, ft.life));
+        boardCtx.fillStyle = ft.color;
+        boardCtx.shadowColor = ft.color; boardCtx.shadowBlur = 14;
+        boardCtx.fillText(ft.txt, boardCv.width / 2, 240 - (1.2 - ft.life) * 60);
+      }
+      boardCtx.restore();
+    }
+    boardCtx.globalAlpha = 1;
+  }
+  function drawNext() {
+    nextCtx.clearRect(0, 0, 80, 80);
+    if (!next) return;
+    var m = next.m, s = 18;
+    var w = m[0].length * s, h = m.length * s, ox = (80 - w) / 2, oy = (80 - h) / 2;
+    for (var y = 0; y < m.length; y++)
+      for (var x = 0; x < m[y].length; x++)
+        if (m[y][x]) {
+          nextCtx.save(); nextCtx.translate(ox, oy);
+          drawCell(nextCtx, x, y, s, COLORS[m[y][x]]);
+          nextCtx.restore();
+        }
+  }
+  function updateHud() {
+    scoreEl.textContent = score;
+    levelEl.textContent = level + 1;
+    linesEl.textContent = lines;
+    if (score > hiscore) {
+      hiscore = score;
+      hiscoreEl.textContent = hiscore;
+      try { localStorage.setItem("tetris_hiscore", String(hiscore)); } catch (e) {}
+    }
+  }
+  function getScores() {
+    try { return JSON.parse(localStorage.getItem("tetris_scores") || "[]"); }
+    catch (e) { return []; }
+  }
+  function saveScore(s) {
+    var arr = getScores();
+    arr.push({ s: s, d: Date.now() });
+    arr.sort(function(a, b) { return b.s - a.s; });
+    arr = arr.slice(0, 5);
+    try { localStorage.setItem("tetris_scores", JSON.stringify(arr)); } catch (e) {}
+  }
+  function renderScores() {
+    var arr = getScores(), el = document.getElementById("scoresList"), html = "", i;
+    if (!arr.length) {
+      html = "<p class='noscore'>Sin récords todavía.<br>¡Juega tu primera partida!</p>";
+    } else {
+      for (i = 0; i < arr.length; i++)
+        html += "<div class='srow'><span>" + (i + 1) + ".</span><span>" + arr[i].s + " PTS</span></div>";
+    }
+    el.innerHTML = html;
+  }
+  function showScreen(id) {
+    var screens = overlay.querySelectorAll(".mscreen"), i;
+    for (i = 0; i < screens.length; i++) screens[i].classList.add("hidden");
+    document.getElementById(id).classList.remove("hidden");
+    overlay.classList.remove("hidden");
+    if (id === "menuMain") refreshMenu();
+  }
+  function hasSave() {
+    try { return !!localStorage.getItem("tetris_save"); } catch (e) { return false; }
+  }
+  function refreshMenu() {
+    var midGame = !!(cur && !over);
+    document.getElementById("continueBtn").classList.toggle("hidden", !(paused && midGame));
+    document.getElementById("saveBtn").classList.toggle("hidden", !midGame);
+    document.getElementById("loadBtn").classList.toggle("hidden", !hasSave());
+  }
+  function saveGame() {
+    if (!cur || over) return false;
+    var data = {
+      board: board,
+      cur: { m: cur.m, x: cur.x, y: cur.y },
+      next: { m: next.m },
+      bag: bag, score: score, level: level, lines: lines,
+      combo: combo, turbo: turbo
+    };
+    try { localStorage.setItem("tetris_save", JSON.stringify(data)); return true; }
+    catch (e) { return false; }
+  }
+  function loadGame() {
+    var data = null;
+    try { data = JSON.parse(localStorage.getItem("tetris_save") || "null"); } catch (e) {}
+    if (!data || !data.board || !data.cur) return false;
+    board = data.board; cur = data.cur; next = data.next; bag = data.bag || [];
+    score = data.score || 0; level = data.level || 0; lines = data.lines || 0;
+    combo = data.combo || 0; turbo = !!data.turbo;
+    paused = false; over = false; parts = []; floatTexts = [];
+    var tb = document.getElementById("turboBtn");
+    if (tb) {
+      tb.style.background = turbo ? "rgba(255,200,0,0.35)" : "rgba(255,255,255,.08)";
+      tb.style.boxShadow = turbo ? "0 0 12px rgba(255,200,0,.7)" : "none";
+    }
+    updateHud(); drawNext(); draw();
+    overlay.classList.add("hidden");
+    lastTick = performance.now();
+    applyAudio();
+    return true;
+  }
+  function gameOver() {
+    over = true;
+    jingleGameOver();
+    saveScore(score);
+    ovTitle.textContent = "FIN DEL JUEGO";
+    ovTitle.style.color = "#ff5d6c";
+    ovTitle.style.textShadow = "0 0 18px rgba(255,60,80,.6)";
+    ovScore.textContent = "PUNTOS " + score + " · NIVEL " + (level + 1) + " · HI-SCORE " + hiscore;
+    document.getElementById("againBtn").textContent = "JUGAR DE NUEVO";
+    showScreen("menuOver");
+  }
+  function reset() {
+    newBoard(); refillBag();
+    score = 0; level = 0; lines = 0; combo = 0; turbo = false;
+    parts = []; floatTexts = [];
+    var tb = document.getElementById("turboBtn");
+    if (tb) { tb.style.background = "rgba(255,255,255,.08)"; tb.style.boxShadow = "none"; }
+    paused = false; over = false; next = null;
+    ovTitle.textContent = "BLOQUES NEÓN";
+    ovTitle.style.color = "#ffe14d";
+    ovTitle.style.textShadow = "0 0 8px #ff9d00,0 0 24px #ff5d00";
+    overlay.classList.add("hidden");
+    updateHud(); spawn(); draw();
+    lastTick = performance.now();
+  }
+
+  // Sonido chiptune 80s (WebAudio, sin archivos)
+  var audioCtx = null, muted = false;
+  var masterGain = null, sfxGain = null, musicGain = null;
+  var musicOn = false, musicTimer = null;
+  function midiFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function applyAudio() {
+    if (!audioCtx) return;
+    masterGain.gain.value = muted ? 0 : 1;
+    musicGain.gain.value = (muted || paused) ? 0 : 1;
+  }
+  function playTone(freq, t, dur, type, vol, dest) {
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(dest || sfxGain);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+  function tone(freq, dur, vol, delay) {
+    if (muted || !audioCtx) return;
+    try { playTone(freq, audioCtx.currentTime + (delay || 0), dur, "square", vol, sfxGain); }
+    catch (e) {}
+  }
+  function beep(freq, dur, vol) { tone(freq, dur, vol, 0); }
+  function sfxLand() {   // golpe seco al caer la pieza
+    tone(140, 0.07, 0.16, 0); tone(92, 0.11, 0.16, 0.055);
+    try { if (navigator.vibrate) navigator.vibrate(35); } catch (e) {}
+  }
+  function sfxRotate() { // chirrido ascendente al girar
+    tone(420, 0.05, 0.1, 0); tone(640, 0.07, 0.1, 0.05);
+  }
+  function jingleClear(n) {
+    if (n >= 4) { // 4 líneas: fanfarria
+      var seq = [523, 659, 784, 1047, 784, 1047, 1319];
+      for (var i = 0; i < seq.length; i++) tone(seq[i], 0.11, 0.12, i * 0.09);
+    } else {
+      var base = [523, 659, 784][n - 1] || 784;
+      tone(base, 0.09, 0.12, 0); tone(base * 1.25, 0.09, 0.12, 0.08); tone(base * 1.5, 0.14, 0.12, 0.16);
+    }
+  }
+  function jingleLevel() {
+    var seq = [440, 554, 659, 880];
+    for (var i = 0; i < seq.length; i++) tone(seq[i], 0.1, 0.12, i * 0.08);
+  }
+  function jingleGameOver() {
+    var seq = [392, 330, 262, 196, 131];
+    for (var i = 0; i < seq.length; i++) tone(seq[i], 0.22, 0.13, i * 0.18);
+  }
+  /* Música en loop largo (~2 min): Korobeiniki (dominio público), arreglo por secciones */
+  var PHRASE_A = [
+    [76,1],[71,1],[72,1],[74,1],
+    [72,1],[71,1],[69,2],
+    [72,1],[76,1],[74,1],[72,1],
+    [71,1],[71,1],[72,1],[74,1],
+    [76,2],[72,1],[69,1],
+    [69,4],
+    [76,1],[71,1],[72,1],[74,1],
+    [72,1],[69,2],[0,1]
+  ];
+  var PHRASE_B = [
+    [74,1],[77,1],[81,2],
+    [79,1],[77,1],[76,2],
+    [72,1],[76,1],[74,1],[72,1],
+    [71,2],[72,1],[74,1],
+    [76,2],[72,1],[69,1],
+    [69,4],
+    [74,1],[77,1],[81,1],[79,1],
+    [76,2],[69,2]
+  ];
+  var PHRASE_C = [
+    [69,2],[0,1],[72,1],
+    [74,2],[0,2],
+    [76,2],[0,1],[74,1],
+    [72,4],
+    [69,2],[0,1],[72,1],
+    [74,1],[76,1],[79,2],
+    [77,2],[76,1],[74,1],
+    [69,4]
+  ];
+  var ROOTS_A = [45,45,45,40,45,45,40,45];
+  var ROOTS_B = [38,38,45,45,45,45,40,45];
+  var ROOTS_C = [45,38,45,45,45,38,40,45];
+  // tr = transposición en semitonos; bass: 0 = corcheas, 1 = negras, 2 = disperso
+  var SONG = [
+    {ph: PHRASE_A, roots: ROOTS_A, tr: -12, vol: 0.040, wave: "triangle", bass: 1},
+    {ph: PHRASE_A, roots: ROOTS_A, tr: 0, vol: 0.060, wave: "square", bass: 0},
+    {ph: PHRASE_A, roots: ROOTS_A, tr: 0, vol: 0.055, wave: "square", bass: 0, harm: 3},
+    {ph: PHRASE_B, roots: ROOTS_B, tr: 0, vol: 0.060, wave: "square", bass: 0},
+    {ph: PHRASE_B, roots: ROOTS_B, tr: 12, vol: 0.050, wave: "square", bass: 0},
+    {ph: PHRASE_C, roots: ROOTS_C, tr: 0, vol: 0.050, wave: "triangle", bass: 2},
+    {ph: PHRASE_A, roots: ROOTS_A, tr: 0, vol: 0.065, wave: "square", bass: 0, harm: 3},
+    {ph: PHRASE_B, roots: ROOTS_B, tr: 0, vol: 0.065, wave: "square", bass: 0},
+    {ph: PHRASE_A, roots: ROOTS_A, tr: -12, vol: 0.040, wave: "triangle", bass: 1}
+  ];
+  function scheduleMusic() {
+    if (!musicOn || !audioCtx) return;
+    try {
+      var beat = Math.max(0.16, (turbo ? 0.30 : 0.42) - level * 0.025); // la melodía acelera con el nivel (más en turbo)
+      var t = audioCtx.currentTime + 0.08, t0 = t, s, i, b, bar;
+      for (s = 0; s < SONG.length; s++) {
+        var sec = SONG[s], st = t;
+        for (i = 0; i < sec.ph.length; i++) {
+          var m = sec.ph[i][0], d = sec.ph[i][1] * beat;
+          if (m > 0) {
+            playTone(midiFreq(m + sec.tr), t, d * 0.92, sec.wave, sec.vol, musicGain);
+            if (sec.harm) playTone(midiFreq(m + sec.tr + sec.harm), t, d * 0.9, sec.wave, sec.vol * 0.55, musicGain);
+          }
+          t += d;
+        }
+        for (bar = 0; bar < 8; bar++) {
+          var bt = st + bar * 4 * beat, r = sec.roots[bar];
+          if (sec.bass === 0) {
+            for (b = 0; b < 8; b++)
+              playTone(midiFreq(b % 2 ? r + 7 : r), bt + b * beat * 0.5, beat * 0.32, "triangle", 0.085, musicGain);
+          } else if (sec.bass === 1) {
+            for (b = 0; b < 4; b++)
+              playTone(midiFreq(r), bt + b * beat, beat * 0.5, "triangle", 0.07, musicGain);
+          } else {
+            playTone(midiFreq(r), bt, beat * 1.6, "triangle", 0.08, musicGain);
+            playTone(midiFreq(r + 7), bt + beat * 2, beat * 1.6, "triangle", 0.06, musicGain);
+          }
+        }
+      }
+      var total = t - t0;
+      musicTimer = setTimeout(scheduleMusic, Math.max(200, total * 1000 - 60));
+    } catch (e) {}
+  }
+  function initAudio() {
+    try {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = audioCtx.createGain(); masterGain.connect(audioCtx.destination);
+        sfxGain = audioCtx.createGain(); sfxGain.connect(masterGain);
+        musicGain = audioCtx.createGain(); musicGain.connect(masterGain);
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      if (!musicOn) { musicOn = true; scheduleMusic(); }
+      applyAudio();
+    } catch (e) {}
+  }
+  document.getElementById("soundBtn").addEventListener("click", function() {
+    muted = !muted;
+    this.innerHTML = muted ? "&#128263;" : "&#128266;";
+    applyAudio();
+  });
+  document.getElementById("restartBtn").addEventListener("click", function() {
+    initAudio();
+    reset();
+  });
+  document.getElementById("turboBtn").addEventListener("click", function() {
+    turbo = !turbo;
+    this.style.background = turbo ? "rgba(255,200,0,0.35)" : "rgba(255,255,255,.08)";
+    this.style.boxShadow = turbo ? "0 0 12px rgba(255,200,0,.7)" : "none";
+  });
+  // Menú principal
+  document.getElementById("playBtn").addEventListener("click", function() { initAudio(); reset(); });
+  document.getElementById("continueBtn").addEventListener("click", function() {
+    if (paused && cur && !over) {
+      paused = false;
+      document.getElementById("pauseBtn").innerHTML = "&#10074;&#10074;";
+      overlay.classList.add("hidden");
+      lastTick = performance.now();
+      applyAudio();
+    }
+  });
+  document.getElementById("saveBtn").addEventListener("click", function() {
+    var b = this;
+    if (saveGame()) {
+      b.textContent = "¡PARTIDA GUARDADA!";
+      setTimeout(function() { b.textContent = "GUARDAR PARTIDA"; refreshMenu(); }, 1200);
+    }
+  });
+  document.getElementById("loadBtn").addEventListener("click", function() {
+    initAudio();
+    if (loadGame()) document.getElementById("pauseBtn").innerHTML = "&#10074;&#10074;";
+  });
+  document.getElementById("howBtn").addEventListener("click", function() { showScreen("menuHow"); });
+  document.getElementById("howBack").addEventListener("click", function() { showScreen("menuMain"); });
+  document.getElementById("scoresBtn").addEventListener("click", function() { renderScores(); showScreen("menuScores"); });
+  document.getElementById("scoresBack").addEventListener("click", function() { showScreen("menuMain"); });
+  document.getElementById("overMenuBtn").addEventListener("click", function() { showScreen("menuMain"); });
+
+  // Controles táctiles
+  function bindHold(id, fn) {
+    var el = document.getElementById(id), iv = null;
+    function start(e) {
+      if (e) e.preventDefault();
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      fn();
+      iv = setInterval(fn, 110);
+    }
+    function end() { if (iv) { clearInterval(iv); iv = null; } }
+    el.addEventListener("touchstart", start, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    el.addEventListener("mousedown", start);
+    el.addEventListener("mouseup", end);
+    el.addEventListener("mouseleave", end);
+  }
+  function move(dx) {
+    if (paused || over || !cur) return;
+    if (!collide(cur.m, cur.x + dx, cur.y)) { cur.x += dx; beep(340, 0.03, 0.05); draw(); }
+  }
+  bindHold("btnLeft", function() { move(-1); });
+  bindHold("btnRight", function() { move(1); });
+  bindHold("btnDown", function() {
+    if (paused || over || !cur) return;
+    if (!collide(cur.m, cur.x, cur.y + 1)) { cur.y++; score += 1; updateHud(); draw(); }
+  });
+  document.getElementById("btnRot").addEventListener("touchstart", function(e) { e.preventDefault(); tryRotate(); }, { passive: false });
+  document.getElementById("btnRot").addEventListener("click", tryRotate);
+  document.getElementById("btnDrop").addEventListener("touchstart", function(e) { e.preventDefault(); hardDrop(); }, { passive: false });
+  document.getElementById("btnDrop").addEventListener("click", hardDrop);
+
+  document.getElementById("pauseBtn").addEventListener("click", function() {
+    if (over || !cur) return;
+    if (!paused) {
+      // Pausar abre el menú completo
+      paused = true;
+      this.innerHTML = "&#9654;";
+      applyAudio(); // la música se silencia en pausa
+      showScreen("menuMain");
+    } else {
+      // Reanudar con el mismo botón
+      paused = false;
+      this.innerHTML = "&#10074;&#10074;";
+      overlay.classList.add("hidden");
+      lastTick = performance.now();
+      applyAudio();
+    }
+  });
+  document.getElementById("againBtn").addEventListener("click", function() {
+    initAudio(); // el gesto del usuario habilita el audio y arranca la música
+    if (paused && cur && !over) {
+      // continuar desde pausa
+      paused = false;
+      document.getElementById("pauseBtn").innerHTML = "&#10074;&#10074;";
+      overlay.classList.add("hidden");
+      lastTick = performance.now();
+      applyAudio();
+    } else {
+      document.getElementById("againBtn").textContent = "JUGAR DE NUEVO";
+      reset();
+    }
+  });
+
+  // Teclado (por si se prueba en escritorio)
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "ArrowLeft") move(-1);
+    else if (e.key === "ArrowRight") move(1);
+    else if (e.key === "ArrowDown") { if (cur && !collide(cur.m, cur.x, cur.y + 1)) { cur.y++; draw(); } }
+    else if (e.key === "ArrowUp") tryRotate();
+    else if (e.key === " ") { e.preventDefault(); hardDrop(); }
+  });
+  document.addEventListener("touchmove", function(e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("dblclick", function(e) { e.preventDefault(); }, { passive: false });
+
+  // Bucle principal — el juego arranca al tocar EMPEZAR (pantalla arcade)
+  newBoard(); refillBag();
+  score = 0; level = 0; lines = 0;
+  paused = false; over = false; next = null; cur = null;
+  updateHud(); draw();
+  function loop(t) {
+    requestAnimationFrame(loop);
+    if (parts.length || floatTexts.length) {
+      var dt = Math.min(0.05, (t - (loop._l || t)) / 1000 || 0.016);
+      loop._l = t;
+      updateParts(dt); draw();
+    }
+    if (paused || over || !cur) return;
+    var interval = gravity();
+    if (t - lastTick > interval) { lastTick = t; step(); }
+  }
+  requestAnimationFrame(function(t) { lastTick = t; requestAnimationFrame(loop); });
+  refreshMenu(); // oculta CONTINUAR/GUARDAR/CARGAR hasta que apliquen
+})();
+</script>
+</body>
+</html>
